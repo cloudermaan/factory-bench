@@ -360,7 +360,7 @@ def measure(run: dict, chosen: dict[int, dict], history: list[dict], facts: dict
 
 # --- the phases an agent drives: setup, (the factory works), status, collect -------------------------------------
 
-LIMIT_HOURS = {True: 1, False: 3}  # quick, full
+LIMIT_HOURS = {True: 2, False: 3}  # quick, full (v2 took 64 min for the quick run, 15 Dec 2026)
 
 
 def _state(folder: Path) -> dict:

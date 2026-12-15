@@ -56,7 +56,7 @@ The command prints the answer to give. Questions are counted: one story is meant
 minute or two, so your own speed stays out of the numbers. **Do not change the code yourself**: a run with a hand fix
 does not count.
 
-**4. Stop** when every story is merged or given up, or after 3 hours (a full run) or 1 hour (a quick one).
+**4. Stop** when every story is merged or given up, or after 3 hours (a full run) or 2 hours (a quick one).
 
 **5. Score** a checkout of the factory's repository, on its main branch, at the end:
 

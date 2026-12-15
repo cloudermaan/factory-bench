@@ -32,7 +32,7 @@ folder (`run.json` and `HANDOVER.md`). Every command below prints one JSON objec
      "runs alone"?
    - Which empty repository should the factory work on? (You may create it with their tools if they ask you to.)
    - Where can the run folder live so that the factory's agents cannot read it?
-   - A full run (13 stories, about an hour) or a quick one (5 stories)? How many runs (three is better than one)?
+   - A full run (13 stories, a few hours) or a quick one (5 stories, about an hour)? How many runs (three is better than one)?
    - Who starts the factory and plays the owner during the run: the person, or you?
    - Where do the factory's records of models, tokens and time come from?
 3. **Set up**, outside the factory's reach:
@@ -58,7 +58,7 @@ folder (`run.json` and `HANDOVER.md`). Every command below prints one JSON objec
 
        python -m bench.kit status <run folder> [--grade]
 
-   `done` is true when every story's issue is closed or the time limit (3 hours full, 1 hour quick) is reached;
+   `done` is true when every story's issue is closed or the time limit (3 hours full, 2 hours quick) is reached;
    `quiet_minutes` says how long main has had no new commit; `--grade` adds how many stories are correct now (it
    takes minutes). Stop the run when it is done, when the factory says it has finished, or when main has been quiet
    for 30 minutes and the factory is idle.

@@ -25,8 +25,8 @@ factory: how it plans, splits, checks, waits and ships.
 
 - **The app**: a small notes app in plain Python (an API, one page, a SQLite store), about 180 lines.
 - **The stories**: API endpoints, two design stories, a database change, a README section, a rename across files,
-  and the three traps. Some depend on others; two must run alone. A full run is about an hour of a factory's time; a
-  quick run of 5 stories about 20 minutes.
+  and the three traps. Some depend on others; two must run alone. A quick run of 5 stories took v2 about an hour; a
+  full run of 13 takes a few (the limits are 2 and 3 hours).
 - **What it needs**: Python 3.11 or newer with pytest, and git. Nothing from your factory but the repository it
   builds. No GitHub, no account, no network for scoring.
 
