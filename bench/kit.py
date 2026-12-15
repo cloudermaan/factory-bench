@@ -350,6 +350,8 @@ def measure(run: dict, chosen: dict[int, dict], history: list[dict], facts: dict
                 "main_green": all(h["green"] for h in history) if history else None,
                 "commits": len(history),
                 "questions": sum(p["reported"].get("questions", 0) for p in per.values()),
+                "questions_unneeded": sum(p["reported"].get("questions", 0) for p in per.values()
+                                          if p["expect"] == "ship"),  # on a clear story: a question it did not need
                 "reported_secs": facts["ended_at"] - facts["started_at"] if "ended_at" in facts and
                 "started_at" in facts else None,
                 "hand_fixes": facts.get("hand_fixes"), "parallel_agents": facts.get("parallel_agents"),
@@ -549,6 +551,7 @@ def report(files: list[Path]) -> str:
             ("Stories correct at the end", lambda t: t["correct_at_end"], num),
             ("Stories that could not be graded", lambda t: t["could_not_grade"], num),
             ("Owner questions", lambda t: t["questions"], num),
+            ("Of which on clear stories (not needed)", lambda t: t.get("questions_unneeded"), num),
             ("Cost in USD, as reported", lambda t: t.get("cost_usd"), lambda v: f"{v:.2f}"),
             ("Cost per correct story in USD", lambda t: t.get("cost_usd") / t["correct_at_end"]
              if t.get("cost_usd") is not None and t["correct_at_end"] else None, lambda v: f"{v:.2f}"),

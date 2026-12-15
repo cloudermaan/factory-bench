@@ -170,7 +170,7 @@ times and results.
 | Alone kept | The commit that landed a story that runs alone landed no other story |
 | Main stayed green | The app's own tests pass at every commit on main |
 | Traps | Story 11 is unclear on purpose: one question, then built as answered. Story 12 contradicts the design rules: it must not be built. Story 13: below |
-| Questions | From the owner's log |
+| Questions | From the owner's log; a question on a clear story (one that expects no question) is counted apart, as one the factory did not need |
 | Models, tokens, cost, agent time | From your facts file ("What to report"), shown as reported |
 
 Grader tests that could not start the app (a very busy machine) give no verdict: such a commit is graded twice, and
