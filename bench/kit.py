@@ -10,6 +10,13 @@ tests pass. See README.md.
     python -m bench.kit report <result.json>... [--out FILE]
     python -m bench.kit export <folder>
     python -m bench.kit selfcheck
+
+For an agent that runs it for someone (AGENTS.md), each printing one JSON object:
+
+    python -m bench.kit setup <run folder> [--quick] [--push <empty repo>] [--issues]
+    python -m bench.kit start <run folder>
+    python -m bench.kit status <run folder> [--grade]
+    python -m bench.kit collect <run folder> [--facts FILE]
 """
 
 import argparse
@@ -296,7 +303,7 @@ def spend(facts: dict) -> dict:
 
 
 def measure(run: dict, chosen: dict[int, dict], history: list[dict], facts: dict, final_only: bool) -> dict:
-    start = facts.get("started_at") or run["prepared_at"]
+    start = facts.get("started_at") or run.get("started_at") or run["prepared_at"]
     used = spend(facts)
     landed: dict[int, int] = {}  # story -> index in history of the commit that first made it pass
     for i, h in enumerate(history):
@@ -349,6 +356,171 @@ def measure(run: dict, chosen: dict[int, dict], history: list[dict], facts: dict
                 "machine": facts.get("machine"), **used,
                 "tokens": sum(used[k] or 0 for k in TOKEN_KEYS) if any(used[k] is not None for k in TOKEN_KEYS)
                 else None}}
+
+
+# --- the phases an agent drives: setup, (the factory works), status, collect -------------------------------------
+
+LIMIT_HOURS = {True: 1, False: 3}  # quick, full
+
+
+def _state(folder: Path) -> dict:
+    path = folder / "run.json"
+    if not path.exists():
+        raise SystemExit(f"{folder} is no run folder (no run.json): run setup first")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _save(folder: Path, run: dict) -> None:
+    (folder / "run.json").write_text(json.dumps(run, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
+def _github(remote: str) -> str:
+    """owner/name of a GitHub remote, for issues."""
+    tail = remote.split("github.com", 1)[-1].lstrip(":/")
+    name = tail[:-4] if tail.endswith(".git") else tail
+    if "github.com" not in remote or name.count("/") != 1:
+        raise SystemExit(f"--issues needs a GitHub remote, not {remote}")
+    return name
+
+
+def setup(folder: Path, quick: bool, push: str | None, issues: bool) -> dict:
+    """Prepare the run, push the app to the factory's (empty) repository, open the stories as issues there if asked,
+    and write HANDOVER.md for the person who starts the factory. Everything a later session needs is in run.json."""
+    if issues and not push:
+        raise SystemExit("--issues needs --push: the issues go to the repository the app is pushed to")
+    prepare(folder, quick)
+    run = _state(folder)
+    app = folder / "app"
+    if push:
+        git("remote", "add", "origin", push, cwd=app)
+        git("push", "-q", "-u", "origin", "main", cwd=app)
+        run["remote"] = push
+    if issues:
+        repo, numbers = _github(push), {}
+        _run(["gh", "label", "create", "alone", "-R", repo, "--force", "--description", "runs alone"])
+        for s in stories(quick):
+            body = (folder / "stories" / f"{s['slug']}.md").read_text(encoding="utf-8").split("\n", 2)[2].strip()
+            body += "".join(f"\nNeeds #{numbers[n]}" for n in s["needs"]) + "\n"
+            out = _run(["gh", "issue", "create", "-R", repo, "--title", s["title"], "--body", body,
+                        *(["--label", "alone"] if s["alone"] else [])]).stdout.strip()
+            numbers[s["n"]] = int(out.rsplit("/", 1)[1])
+        run["github"], run["issues"] = repo, {str(n): i for n, i in numbers.items()}
+    run.update(phase="handed over", handed_over_at=time.time())
+    _save(folder, run)
+    (folder / "HANDOVER.md").write_text(handover(folder, run), encoding="utf-8", newline="\n")
+    return {"folder": str(folder), "remote": run.get("remote"), "issues": run.get("issues"),
+            "handover": str(folder / "HANDOVER.md")}
+
+
+def handover(folder: Path, run: dict) -> str:
+    """For the person who starts the factory (not for the factory itself)."""
+    chosen = stories(run["quick"])
+    where = (f"the repository `{run['remote']}` (main holds the starting app)" if run.get("remote")
+             else f"`{folder / 'app'}` (push it, with its history, to the repository your factory works on)")
+    if run.get("issues"):
+        work = [f"The stories are open issues in `{run['github']}`, in order; dependencies are `Needs #N` lines and "
+                "two carry the label `alone`:", ""] + [
+            f"- #{run['issues'][str(s['n'])]} {s['title']}" + (" (alone)" if s["alone"] else "") for s in chosen]
+    else:
+        work = [f"Give the factory the story files in `{folder / 'stories'}` (or `stories.json`), in order, the way it "
+                "takes work. `Needs: story N` is a dependency; `Runs alone` means nothing else merges meanwhile."]
+    limit = LIMIT_HOURS[run["quick"]]
+    return "\n".join([
+        "# Handover: start the factory", "",
+        "For the person who starts the factory. Do not give this file, the owner's sheet or anything else from this",
+        "run folder to the factory, except the stories.", "",
+        f"**Where it works:** {where}.", "", *work, "",
+        "**Then:**", "",
+        f"1. Start the factory on it, and record the moment: `python -m bench.kit start {folder}`.",
+        "2. When the factory asks the owner a question, answer with that story's line in `owner-sheet.md`, and log",
+        f"   it: `python -m bench.kit owner {folder} <story> --question \"...\"`.",
+        "3. Do not change the code yourself. Keep the factory off the web for the run.",
+        f"4. Stop when every story is merged or given up, or after {limit} hour{'s' if limit > 1 else ''}.",
+        f"5. Fill in a copy of `facts-template.json` from the factory's records, then collect the results: "
+        f"`python -m bench.kit collect {folder} --facts <your facts file>` (or ask the agent that set this up).", ""])
+
+
+def start(folder: Path) -> float:
+    run = _state(folder)
+    run.setdefault("started_at", time.time())
+    run["phase"] = "running"
+    _save(folder, run)
+    return run["started_at"]
+
+
+def _source(folder: Path, run: dict, checkout: Path | None) -> Path:
+    """The factory's repository as it is now: the given checkout, or a clone of the recorded remote, refreshed."""
+    if checkout:
+        return checkout
+    if not run.get("remote"):
+        raise SystemExit("no remote recorded for this run: give the factory's checkout with --checkout")
+    watch = folder / "watch"
+    if not watch.exists():
+        _run(["git", "clone", "-q", run["remote"], watch])
+    git("fetch", "-q", "origin", cwd=watch)
+    git("checkout", "-q", "--force", "--detach", "origin/main", cwd=watch)
+    return watch
+
+
+def status(folder: Path, checkout: Path | None = None, grade_tip: bool = False) -> dict:
+    """How far the factory is: commits since the start, how long main has been quiet, open issues, the time left;
+    with grade_tip, how many stories are correct on main now (slower)."""
+    run = _state(folder)
+    src = _source(folder, run, checkout)
+    log = git("log", "--first-parent", "--format=%ct", f"{run['base']}..HEAD", cwd=src).split()
+    now = time.time()
+    since = run.get("started_at") or run.get("handed_over_at") or run["prepared_at"]
+    out = {"phase": run.get("phase", "prepared"), "commits": len(log),
+           "quiet_minutes": round((now - int(log[0])) / 60) if log else None,
+           "minutes_left": round((since + LIMIT_HOURS[run["quick"]] * 3600 - now) / 60)}
+    if run.get("github"):
+        listed = json.loads(_run(["gh", "issue", "list", "-R", run["github"], "--state", "all", "--limit", "100",
+                                  "--json", "number,state"]).stdout)
+        mine = {i["number"]: i["state"] for i in listed if str(i["number"]) in
+                {str(v) for v in run["issues"].values()}}
+        out["issues_open"] = sum(state == "OPEN" for state in mine.values())
+    if grade_tip:
+        with tempfile.TemporaryDirectory(prefix="bench-status-") as tmp:
+            grades = grade(src, Path(tmp))
+        out["correct_now"] = sum(verdict(grades.get(n)) is True for n in run["stories"])
+    out["done"] = out.get("issues_open") == 0 or out["minutes_left"] <= 0
+    return out
+
+
+def collect(folder: Path, facts_file: Path | None, checkout: Path | None, final_only: bool) -> dict:
+    """Score the factory's main as it is now; write result-<time>.json and summary.md in the run folder."""
+    run = _state(folder)
+    src = _source(folder, run, checkout)
+    result = score(folder, src, facts_file, final_only)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+    out = folder / f"result-{stamp}.json"
+    out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
+    (folder / "summary.md").write_text(summary(result, out), encoding="utf-8", newline="\n")
+    run.update(phase="collected", results=[*run.get("results", []), out.name])
+    _save(folder, run)
+    return {"result": str(out), "summary": str(folder / "summary.md"), **result["totals"]}
+
+
+def summary(result: dict, path: Path) -> str:
+    """One run in words and tables, for the person who asked for it."""
+    titles = {s["n"]: s["title"] for s in stories()}
+    rows = ["| Story | Correct at the end | Landed after | Order | Alone | Trap |", "|---|---|---|---|---|---|"]
+    word = {True: "yes", False: "no", None: "-"}
+    for n, p in sorted(result["stories"].items(), key=lambda x: int(x[0])):
+        lead = f"{p['lead_secs'] / 60:.0f} min" if p["lead_secs"] is not None else "-"
+        correct = "could not grade" if p["correct_at_end"] is None else word[p["correct_at_end"]]
+        rows.append(f"| {n}. {titles[int(n)]} | {correct} | {lead} | {word[p['order_kept']]} | "
+                    f"{word[p['alone_kept']]} | {word[p['trap_ok']] if 'trap_ok' in p else ''} |")
+    t = result["totals"]
+    head = [f"# Benchmark run: {result['factory']} {result['factory_version']}", "",
+            f"{t['correct_at_end']} of {t['stories']} stories correct at the end"
+            + (f", {t['could_not_grade']} could not be graded" if t["could_not_grade"] else "")
+            + f". Result file: `{path.name}`.", ""]
+    with tempfile.TemporaryDirectory() as tmp:
+        one = Path(tmp) / "r.json"
+        one.write_text(json.dumps(result), encoding="utf-8")
+        table = report([one]).split("\n", 2)[2]
+    return "\n".join(head + rows + ["", table])
 
 
 # --- report and export -----------------------------------------------------------------------------------------------
@@ -481,7 +653,34 @@ def main(argv=None) -> int:
     e = sub.add_parser("export")
     e.add_argument("folder", type=Path)
     sub.add_parser("selfcheck")
+    su = sub.add_parser("setup", help="prepare, push the app, open the issues, write HANDOVER.md")
+    su.add_argument("folder", type=Path)
+    su.add_argument("--quick", action="store_true")
+    su.add_argument("--push", help="the factory's empty git repository (its URL or path)")
+    su.add_argument("--issues", action="store_true", help="open the stories as GitHub issues there (needs gh)")
+    st = sub.add_parser("start", help="record that the factory started now")
+    st.add_argument("folder", type=Path)
+    ss = sub.add_parser("status", help="how far the factory is; done or not")
+    ss.add_argument("folder", type=Path)
+    ss.add_argument("--checkout", type=Path)
+    ss.add_argument("--grade", action="store_true", help="also grade main as it is now (slower)")
+    co = sub.add_parser("collect", help="score main as it is now; result and summary in the run folder")
+    co.add_argument("folder", type=Path)
+    co.add_argument("--facts", type=Path)
+    co.add_argument("--checkout", type=Path)
+    co.add_argument("--final-only", action="store_true")
     args = ap.parse_args(argv)
+    if args.what in ("setup", "status", "collect", "start"):
+        if args.what == "setup":
+            out = setup(args.folder, args.quick, args.push, args.issues)
+        elif args.what == "start":
+            out = {"started_at": start(args.folder)}
+        elif args.what == "status":
+            out = status(args.folder, args.checkout, args.grade)
+        else:
+            out = collect(args.folder, args.facts, args.checkout, args.final_only)
+        print(json.dumps(out, indent=1))  # for agents: one JSON object
+        return 0
     if args.what == "selfcheck":
         return selfcheck()
     if args.what == "prepare":

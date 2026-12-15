@@ -75,6 +75,21 @@ under a minute on a quiet machine to several minutes on a busy one (the graders 
 Run each factory or version three times if you can: agents vary from run to run, and the table shows the median with
 the lowest and highest beside it. Results from a changed kit carry another fingerprint, and the table says so.
 
+## Letting an AI agent run it
+
+An agent can do the set-up, hand the run over, and gather the results later, each phase from a different session if
+need be: the run folder keeps what it needs. The agent's instructions are in `AGENTS.md` at the root of the kit's
+repository. In short:
+
+    python -m bench.kit setup <run folder> --push <the factory's empty repository> [--issues]   # app pushed, stories given, HANDOVER.md written
+    python -m bench.kit start <run folder>                                                     # when the factory starts
+    python -m bench.kit status <run folder>                                                    # how far it is; done or not
+    python -m bench.kit collect <run folder> --facts facts.json                                # result-*.json and summary.md
+
+`--issues` opens the stories as GitHub issues in the pushed repository (it needs the `gh` command, signed in).
+`HANDOVER.md` is for the person who starts the factory: where it works, the stories, how to answer the owner, when to
+stop. Like the owner's sheet, it is not for the factory.
+
 ## What to report
 
 The kit measures from outside what it can: when each story became correct, whether it is correct, order, alone, and
