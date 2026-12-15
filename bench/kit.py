@@ -435,6 +435,7 @@ EXPORT = ["app", "stories", "grader", "reference", "kit.py", "deploy.py", "READM
 ROOT_FILES = {  # the kit repository's own files, at its root: name there <- source here (None: written below)
     "README.md": "root/README.md",  # for people: the purpose and a short how-to
     "AGENTS.md": "root/AGENTS.md.in",  # for AI agents; kept as .in here, so agents in this repository skip it
+    "LICENSE": "root/LICENSE",  # MIT (Stefan, 15 Dec 2026)
     "CLAUDE.md": None, ".gitattributes": None, ".gitignore": None}
 WRITTEN = {"CLAUDE.md": "Read AGENTS.md before anything else in this repository.\n",
            ".gitattributes": "* text=auto eol=lf\n",  # the same bytes everywhere, so the starting commit's hash is too

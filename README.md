@@ -55,3 +55,7 @@ do so the run stays fair.
 
 Numbers and commit hashes: per story, whether it is correct and when it landed; the run's times; and what you report
 in the facts file. No code from your factory and no story text leaves your machine unless you send it.
+
+## Licence
+
+MIT: use, change and share it freely, keeping the copyright notice ([LICENSE](LICENSE)).
